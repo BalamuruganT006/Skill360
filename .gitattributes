@@ -1,0 +1,2 @@
+# Preserve exact applied migration bytes for the checksum-based schema runner.
+supabase/migrations/*.sql -text
