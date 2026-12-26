@@ -10,6 +10,15 @@ export const dynamic='force-dynamic';
 class ApiError extends Error{constructor(public status:number,message:string){super(message)}}
 function result<T extends {data?:unknown,error:{message:string,code?:string}|null}>(r:T):NonNullable<T extends {data?:infer D}?D:unknown>{if(r.error)throw new ApiError(r.error.code==='23505'?409:400,'Request failed. Check the values and your permissions.');return r.data as NonNullable<T extends {data?:infer D}?D:unknown>}
 const json=(value:unknown,status=200)=>NextResponse.json(value,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+function routeMethods(route:string){
+ if(/^(me|monthly-leaders|achievement-categories|achievement-subcategories|achievement-event-levels)$/.test(route))return ['GET'];
+ if(/^(logout|recover|enrollment)$/.test(route))return ['POST'];
+ if(/^(students|faculty|achievements)$/.test(route))return ['GET','POST'];
+ if(/^(students|faculty)[/][1-9][0-9]*$/.test(route))return ['PUT','DELETE'];
+ if(/^achievements[/][1-9][0-9]*$/.test(route))return ['GET','PUT','DELETE'];
+ if(/^achievements[/][1-9][0-9]*[/]review$/.test(route))return ['POST'];
+ if(/^achievements[/][1-9][0-9]*[/]evidence$/.test(route))return ['GET'];
+}
 async function handle(req:NextRequest,ctx:{params:Promise<{path:string[]}>}){
  try{
   const {path}=await ctx.params;const [group,key,action]=path;const method=req.method;
@@ -19,10 +28,17 @@ async function handle(req:NextRequest,ctx:{params:Promise<{path:string[]}>}){
    if(!allowedOrigins.includes(req.headers.get('origin')||''))throw new ApiError(403,'Invalid request origin');
    if(Number(req.headers.get('content-length')||0)>65536)throw new ApiError(413,'Request too large');
   }
+  const methods=routeMethods(path.join('/'));
+  if(!methods)throw new ApiError(404,'Not found');
+  if(!methods.includes(method)){
+   const response=json({detail:'Method not allowed'},405);
+   response.headers.set('Allow',methods.join(', '));
+   return response;
+  }
   const db=await database();
   if(group==='recover')throw new ApiError(403,'Contact the HOD to reset your student or faculty password.');
   const {data:{user}}=await db.auth.getUser();if(!user)throw new ApiError(401,'Please sign in');
-  if(group==='logout'){await db.auth.signOut();return json({ok:true})}
+  if(group==='logout'){const {error}=await db.auth.signOut({scope:'local'});if(error)throw new ApiError(503,'Could not sign out. Try again.');return json({ok:true})}
   const claims=await db.auth.getClaims();
   const exception=!allowedEmail(user.email)&&(await db.rpc('allowed_google_session')).data===true;
   const pending=!!claims.data&&passwordSession(user,claims.data.claims)&&user.app_metadata?.must_change_password===true;
@@ -32,6 +48,14 @@ async function handle(req:NextRequest,ctx:{params:Promise<{path:string[]}>}){
   if(group==='me'){
    const enrollment=me.role==='student'?result(await db.rpc('student_enrollment')):null;
    return json({...me,requires_password_change:pending,can_change_password:me.role!=='hod'&&passwordSession(user,claims.data.claims),requires_semester:me.role==='student'&&enrollment?.semester===null,academic_year:enrollment?.academic_year});
+  }
+  if(group==='monthly-leaders'){
+   if(me.role!=='student')throw new ApiError(403,'Student access required');
+   const leaders=result(await db.rpc('student_monthly_leaders'));
+   return json(z.array(z.object({
+    academic_year:z.number().int().min(1).max(4),
+    student_name:z.string(),score:z.number().positive(),year_rank:z.number().int().min(1).max(5)
+   })).max(20).parse(leaders));
   }
   if(group==='enrollment'&&method==='POST'){
    if(me.role!=='student')throw new ApiError(403,'Student access required');
@@ -44,18 +68,13 @@ async function handle(req:NextRequest,ctx:{params:Promise<{path:string[]}>}){
   if(group==='achievement-subcategories')return json(taxonomy);
   if(group==='achievement-event-levels')return json(levels);
   const id=key?z.coerce.number().int().positive().parse(key):null;
-  if(group==='upload'&&method==='POST'){
-   if(me.role!=='student')throw new ApiError(403,'Student access required');
-   const b=z.object({name:z.string().min(1).max(150),type:z.enum(['application/pdf','image/png','image/jpeg']),size:z.number().int().min(1).max(5242880)}).parse(await req.json());
-   const path=`${me.id}/${crypto.randomUUID()}.${b.type==='application/pdf'?'pdf':b.type==='image/png'?'png':'jpg'}`;
-   const signed=result(await db.storage.from('evidence').createSignedUploadUrl(path));return json({...signed,path});
-  }
   if(group==='students'||group==='faculty'){
    const role=group==='students'?'student':'faculty';
    if(method==='GET'){
     if(role==='faculty'&&me.role==='student')throw new ApiError(403,'Access denied');
     if(role==='faculty')return json(result(await db.from('profiles').select('id,name,email,role').eq('role','faculty')).filter(p=>me.role==='hod'||p.id===me.id));
-    return json(result(await db.from('students').select('*,profile:profiles!students_user_id_fkey(id,name,email),mentor:profiles!students_mentor_id_fkey(name)').order('semester')));
+    const roster=db.from('students').select('*,profile:profiles!students_user_id_fkey(id,name,email),mentor:profiles!students_mentor_id_fkey(name)').order('semester');
+    return json(result(await (me.role==='student'?roster.eq('user_id',me.id):roster)));
    }
    if(me.role!=='hod')throw new ApiError(403,'HOD access required');
    if(method==='DELETE'&&id){
@@ -84,6 +103,7 @@ async function handle(req:NextRequest,ctx:{params:Promise<{path:string[]}>}){
   if(group==='achievements'){
    if(method==='GET'){
     const q=db.from('achievements').select('*,student:students(roll,mentor_id,profile:profiles!students_user_id_fkey(name))').order('updated_at',{ascending:false});
+    if(me.role==='student')q.eq('student_id',me.id);
     if(!id)return json(result(await q));
     const a=result(await q.eq('id',id).single());
     if(action==='evidence'){
@@ -100,18 +120,9 @@ async function handle(req:NextRequest,ctx:{params:Promise<{path:string[]}>}){
    if(me.role!=='student')throw new ApiError(403,'Student access required');
    if(method==='DELETE'&&id){result(await db.from('achievements').delete().eq('id',id).select().single());return json({ok:true})}
    const b=achievement.parse(await req.json());
-   if(b.evidence_path){
-    // Verify actual bytes before an uploaded object becomes attached to a record.
-    if(!b.evidence_path.startsWith(`${me.id}/`))throw new ApiError(403,'Invalid evidence path');
-    const root=admin();const blob=result(await root.storage.from('evidence').download(b.evidence_path));
-    const bytes=new Uint8Array(await blob.arrayBuffer());
-    const kind=String.fromCharCode(...bytes.slice(0,5))==='%PDF-'?'application/pdf':bytes.slice(0,8).join(',')==='137,80,78,71,13,10,26,10'?'image/png':bytes.slice(0,3).join(',')==='255,216,255'?'image/jpeg':null;
-    if(!kind||kind!==b.evidence_type||!bytes.length||bytes.length>5242880)throw new ApiError(422,'Invalid PDF, PNG or JPEG evidence');
-    result(await root.from('evidence_checks').upsert({path:b.evidence_path,student_id:me.id,mime:kind,bytes:bytes.length}));
-   }
    return json(result(id?await db.from('achievements').update(b).eq('id',id).select().single():await db.from('achievements').insert({...b,student_id:me.id}).select().single()),id?200:201);
   }
   throw new ApiError(404,'Not found');
- }catch(e){if(e instanceof z.ZodError)return json({detail:e.issues.map(i=>i.message).join('; ')},422);if(e instanceof ApiError)return json({detail:e.message},e.status);if(e instanceof Error&&e.message==='CONFIGURATION_MISSING')return json({detail:'Supabase is not configured. Follow README setup instructions.'},503);console.error('API request failed',e instanceof Error?e.name:'Unknown');return json({detail:'Unable to complete request'},500)}
+ }catch(e){if(e instanceof SyntaxError)return json({detail:'Invalid JSON body'},400);if(e instanceof z.ZodError)return json({detail:e.issues.map(i=>i.message).join('; ')},422);if(e instanceof ApiError)return json({detail:e.message},e.status);if(e instanceof Error&&e.message==='CONFIGURATION_MISSING')return json({detail:'Supabase is not configured. Follow README setup instructions.'},503);console.error('API request failed',e instanceof Error?e.name:'Unknown');return json({detail:'Unable to complete request'},500)}
 }
 export {handle as GET,handle as POST,handle as PUT,handle as DELETE};
