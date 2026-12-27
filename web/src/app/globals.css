@@ -133,3 +133,48 @@ aside :focus-visible,.welcome :focus-visible{outline:2px solid #ffb475;outline-o
 .year-groups p{padding:12px}
 .place{color:var(--muted);font-weight:600}
 .year-groups li:first-child .place{color:#895311;background:#fff1ce;border-radius:6px;padding:2px 4px}
+/* HOD department monitoring */
+.hod-monitoring{display:grid;gap:16px}
+.hod-heading,.hod-controls,.hod-card-heading,.hod-refresh{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.hod-heading h2{font-size:clamp(1.5rem,3vw,2.2rem);margin:6px 0}
+.hod-heading p,.hod-card-heading h2{margin:0}
+.hod-year-filter{display:flex;flex-wrap:wrap;gap:4px}
+.hod-controls{padding:12px 16px}
+.hod-refresh small{font-size:.75rem;color:var(--muted)}
+.hod-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:12px}
+.hod-kpi{display:grid;gap:6px;border-top:3px solid var(--accent)}
+.hod-kpi:last-child{border-top-color:#ae4254}
+.hod-kpi p,.hod-kpi small{margin:0}
+.hod-kpi p{font-size:.875rem;font-weight:600}
+.hod-kpi strong{font-size:clamp(1.7rem,3vw,2.4rem);font-variant-numeric:tabular-nums}
+.hod-monitoring small{color:var(--muted);font-size:.8rem}
+.hod-chart-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;align-items:start}
+.hod-bands{display:grid;gap:8px;margin:16px 0}
+.hod-band{display:grid;grid-template-columns:36px minmax(0,1fr) auto;width:100%;gap:12px;text-align:left;align-items:center;margin:0;padding:12px;--tone:#73758b;--wash:#f0f0f5}
+.hod-band.green,.hod-band-badge.green{--tone:#13764b;--wash:#e6f6ed}
+.hod-band.blue,.hod-band-badge.blue{--tone:#2556ae;--wash:#eaf0ff}
+.hod-band.amber,.hod-band-badge.amber{--tone:#915300;--wash:#fff1dc}
+.hod-band.red,.hod-band-badge.red{--tone:#a5293e;--wash:#ffe8ed}
+.hod-band[aria-pressed=true]{border-color:var(--tone);background:var(--wash)}
+.hod-letter{display:grid;place-items:center;width:36px;height:36px;border-radius:8px;color:var(--tone);background:var(--wash);font-size:1.1rem}
+.hod-band-text{display:grid;gap:4px;min-width:0}
+.hod-band>strong{text-align:right;font-size:1.15rem}
+.hod-band>strong small{display:block;font-weight:400}
+.hod-monitoring progress{display:block;width:100%;height:9px;border:0;border-radius:8px;background:#ececf4;overflow:hidden;accent-color:var(--tone,var(--accent))}
+.hod-monitoring progress::-webkit-progress-bar{background:#ececf4;border-radius:8px}
+.hod-monitoring progress::-webkit-progress-value{background:var(--tone,var(--accent));border-radius:8px}
+.hod-monitoring progress::-moz-progress-bar{background:var(--tone,var(--accent));border-radius:8px}
+.hod-note{background:var(--paper);border-radius:8px;padding:12px;font-size:.82rem;color:var(--muted);margin-top:12px}
+.hod-mini-kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
+.hod-mini-kpis>div{background:var(--paper);padding:12px;border-radius:10px}
+.hod-mini-kpis strong{display:block;font-size:1.5rem}
+.hod-chart-row{display:grid;grid-template-columns:minmax(105px,1fr) minmax(60px,1fr) auto;align-items:center;gap:10px;padding:13px 0;border-bottom:1px solid var(--line);font-size:.85rem}
+.hod-evidence-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin-top:16px}
+.hod-evidence{display:grid;gap:10px;border:1px solid var(--line);border-radius:12px;padding:14px;--tone:#16815a}
+.hod-evidence>strong{font-size:1.5rem}
+.hod-evidence>strong small{font-weight:400}
+.hod-evidence>div{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;font-size:.75rem;color:var(--muted)}
+.hod-check{display:grid;gap:5px;padding:12px 0;border-bottom:1px solid var(--line);font-size:.9rem}
+.hod-band-badge{display:inline-block;padding:4px 9px;border-radius:6px;color:var(--tone,#55586d);background:var(--wash,#eef0f5);font-size:.75rem;font-weight:600}
+.hod-select{max-width:260px}
+@media(max-width:480px){.hod-heading,.hod-controls{align-items:stretch}.hod-heading>button{width:100%}.hod-year-filter>button{flex:1;white-space:nowrap;padding:8px}.hod-refresh{width:100%}.hod-band{gap:8px;padding:10px}.hod-chart-row{gap:6px}}

@@ -1,9 +1,9 @@
 import 'server-only';
 import type {SupabaseClient,User} from '@supabase/supabase-js';
 export class ProvisionError extends Error{constructor(public status:number,message:string){super(message)}}
-export async function getOrCreateAccount(root:SupabaseClient,email:string,name:string,password?:string):Promise<{user:User;created:boolean}>{
+export async function getOrCreateAccount(root:SupabaseClient,email:string,name:string,password?:string,mustChangePassword=false):Promise<{user:User;created:boolean}>{
  const normalized=email.trim().toLowerCase();
- const made=await root.auth.admin.createUser({email:normalized,email_confirm:!!password,user_metadata:{name},...(password?{password,app_metadata:{password_enabled:true,must_change_password:false}}:{})});
+ const made=await root.auth.admin.createUser({email:normalized,email_confirm:!!password,user_metadata:{name},...(password?{password,app_metadata:{password_enabled:true,must_change_password:mustChangePassword}}:{})});
  if(!made.error&&made.data.user)return {user:made.data.user,created:true};
  if(!['email_exists','user_already_exists'].includes(made.error?.code||''))throw new ProvisionError(400,'Unable to provision this account. Check the email and Supabase Auth configuration.');
  for(let page=1;;page++){

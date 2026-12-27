@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {database} from '@/lib/supabase';
-import {syncLeetcode,leetcodeConfigured} from '@/lib/leetcode-sync';
+import {syncLeetcode,leetcodeConfigured,leetcodeCommunityConfigured} from '@/lib/leetcode-sync';
 import {timingSafeEqual} from 'node:crypto';
 export const maxDuration=60;
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -19,7 +19,8 @@ export async function GET(req:NextRequest){
  if(!secret||Buffer.byteLength(provided)!==Buffer.byteLength(expected)||!timingSafeEqual(Buffer.from(provided),Buffer.from(expected)))return json({detail:'Unauthorized'},401);
  if(!leetcodeConfigured())return json({status:'unconfigured'},503);
  try{
-  let synced=0,failed=0;for(let i=0;i<5;i++){const result=await syncLeetcode(null);if(result==='not_due')break;if(result==='synced')synced++;else if(result==='failed')failed++;}
+  let synced=0,failed=0;for(let i=0;i<(leetcodeCommunityConfigured()?1:5);i++){const result=await syncLeetcode(null);if(result==='not_due')break;if(result==='synced')synced++;else if(result==='failed')failed++;}
   return json({synced,failed});
  }catch{return json({detail:'Sync job failed'},503)}
 }
+

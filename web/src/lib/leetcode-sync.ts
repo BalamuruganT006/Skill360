@@ -3,10 +3,12 @@ import {z} from './zod';
 import {monthlySchema} from './coding-contests';
 import {indiaDate} from './self-study';
 import {admin} from './supabase';
+import {fetchCommunityLeetcode} from './leetcode-community';
 const usernameSchema=z.string().trim().min(1).max(50).regex(/^[A-Za-z0-9_.-]+$/);
 const claimSchema=z.object({student_id:z.number().int().positive(),username:usernameSchema,claim_id:z.uuid()});
 const feedSchema=z.object({username:usernameSchema,month:z.iso.date(),easy:z.number().int().min(0).max(10000),medium:z.number().int().min(0).max(10000),hard:z.number().int().min(0).max(10000),rating:z.number().int().min(0).max(100000).nullable(),global_rank:z.number().int().positive().nullable(),ranked_users:z.number().int().positive().nullable(),active_days:z.number().int().min(0).max(31),contests:z.number().int().min(0).max(100)});
-export function leetcodeConfigured(){return !!process.env.LEETCODE_STATS_URL}
+export function leetcodeCommunityConfigured(){return process.env.LEETCODE_SYNC_MODE==='community';}
+export function leetcodeConfigured(){if(leetcodeCommunityConfigured())return true;try{const url=new URL(process.env.LEETCODE_STATS_URL||'');return url.protocol==='https:'&&!url.username&&!url.password;}catch{return false;}}
 export async function fetchLeetcode(username:string,month:string,request:typeof fetch=fetch){
  const login=usernameSchema.parse(username),url=new URL(process.env.LEETCODE_STATS_URL||'');
  if(url.protocol!=='https:'||url.username||url.password)throw Error('Invalid LeetCode feed configuration');
@@ -29,8 +31,9 @@ export async function syncLeetcode(studentId:number|null){
  if(!claimed.data)return 'not_due' as const;
  const claim=claimSchema.parse(claimed.data);
  try{
-  const month=indiaDate().slice(0,7)+'-01',metrics=await fetchLeetcode(claim.username,month);
-  const saved=await root.rpc('complete_leetcode_sync',{sid:claim.student_id,claim:claim.claim_id,login:claim.username,metrics});
+  const month=indiaDate().slice(0,7)+'-01',community=leetcodeCommunityConfigured();
+  const metrics=community?await fetchCommunityLeetcode(claim.username,month):await fetchLeetcode(claim.username,month);
+  const saved=await root.rpc(community?'complete_community_leetcode_sync':'complete_leetcode_sync',{sid:claim.student_id,claim:claim.claim_id,login:claim.username,metrics});
   if(saved.error||saved.data!==true)throw Error('Sync could not be saved');
   return 'synced' as const;
  }catch{
@@ -38,3 +41,4 @@ export async function syncLeetcode(studentId:number|null){
   return 'failed' as const;
  }
 }
+

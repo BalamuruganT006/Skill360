@@ -4,6 +4,8 @@ import {database,admin} from '@/lib/supabase';
 import {allowedEmail,allowedAppSession} from '@/lib/access';
 import {activitySchema,accountSchema,platforms} from '@/lib/self-study';
 import {fetchGitHub} from '@/lib/github';
+import {syncPlatform,syncedPlatforms} from '@/lib/platform-sync';
+import {leetcodeCommunityConfigured} from '@/lib/leetcode-sync';
 export const runtime='nodejs';export const dynamic='force-dynamic';export const maxDuration=60;
 class Failure extends Error{constructor(public status:number,message:string){super(message)}}
 function checked<T extends {data?:unknown;error:{message:string;code?:string}|null}>(r:T):NonNullable<T extends {data?:infer D}?D:unknown>{if(r.error)throw new Failure(r.error.code==='23505'?409:400,r.error.code==='23505'?'A log already exists for this platform and date. Edit it explicitly.':'Unable to save this record. Check your scope and the entered values.');return r.data as NonNullable<T extends {data?:infer D}?D:unknown>}
@@ -27,17 +29,23 @@ async function handle(req:NextRequest,ctx:{params:Promise<{path?:string[]}>}){
    const student=await db.from('students').select('user_id').eq('user_id',sid).single();if(student.error)throw new Failure(404,'Student not found in your scope');
    if(group==='history')return json(checked(await db.from('study_audit').select('*').eq('student_id',sid).order('id',{ascending:false}).limit(100)));
    if(group)throw new Failure(404,'Not found');
-   const [activities,accounts,state,events]=await Promise.all([
+   const [activities,accounts,state,events,snapshots,leetcode]=await Promise.all([
     all((a,b)=>db.from('study_activities').select('*').eq('student_id',sid).order('activity_date',{ascending:false}).order('id').range(a,b)),
     db.from('study_accounts').select('*').eq('student_id',sid),db.from('github_sync_state').select('student_id,username,last_synced_at,last_attempt_at,public_repos,followers').eq('student_id',sid).maybeSingle(),
     all((a,b)=>db.from('github_events').select('event_id,event_type,repo,occurred_at').eq('student_id',sid).order('occurred_at',{ascending:false}).order('event_id').range(a,b)),
+    db.from('platform_sync_snapshots').select('platform,username,last_synced_at,status,metrics').eq('student_id',sid),
+    leetcodeCommunityConfigured()?db.from('leetcode_community_snapshots').select('username,lifetime_easy,lifetime_medium,lifetime_hard,synced_at').eq('student_id',sid).order('month',{ascending:false}).limit(1).maybeSingle():Promise.resolve({data:null,error:null}),
    ]);
-   return json({activities,accounts:checked(accounts),github:checked(state),events});
+   return json({activities,accounts:checked(accounts),github:checked(state),events,platform_snapshots:checked(snapshots),leetcode:checked(leetcode)});
   }
   if(me.role!=='student')throw new Failure(403,'Students maintain their own self-study records. Staff have read-only monitoring access.');
   if(group==='accounts'){
    if(method==='DELETE'){const platform=z.enum(platforms).parse(key);checked(await db.from('study_accounts').delete().eq('student_id',me.id).eq('platform',platform));return json({ok:true})}
    if(method==='POST'){const body=accountSchema.parse(await req.json());return json(checked(await db.from('study_accounts').upsert({...body,student_id:me.id}).select().single()))}
+  }
+  if(group==='platform-sync'&&method==='POST'){
+   const platform=z.enum(syncedPlatforms).parse(key);
+   return json({status:await syncPlatform(me.id,platform)});
   }
   if(group==='github-sync'&&method==='POST'){
    const claim=await db.rpc('claim_github_sync');
@@ -57,3 +65,4 @@ async function handle(req:NextRequest,ctx:{params:Promise<{path?:string[]}>}){
  }catch(e){if(e instanceof Failure)return json({detail:e.message},e.status);if(e instanceof z.ZodError)return json({detail:e.issues.map(i=>i.message).join('; ')},422);if(e instanceof Error&&e.message==='CONFIGURATION_MISSING')return json({detail:'Supabase is not configured'},503);return json({detail:'Unable to complete the self-study request'},500)}
 }
 export {handle as GET,handle as POST,handle as PUT,handle as DELETE};
+

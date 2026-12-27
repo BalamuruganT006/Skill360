@@ -5,6 +5,7 @@ import taxonomy from '@/lib/taxonomy.json';
 import {z} from 'zod';
 import {allowedEmail,allowedAppSession,passwordSession} from '@/lib/access';
 import {getOrCreateAccount,cleanupUnlinkedAccounts,ProvisionError,personDatabaseError} from '@/lib/provisioning';
+import {randomFacultyPassword} from '@/lib/faculty-credentials';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 class ApiError extends Error{constructor(public status:number,message:string){super(message)}}
@@ -47,7 +48,19 @@ async function handle(req:NextRequest,ctx:{params:Promise<{path:string[]}>}){
   if(!me)throw new ApiError(403,'Account is not provisioned');
   if(group==='me'){
    const enrollment=me.role==='student'?result(await db.rpc('student_enrollment')):null;
-   return json({...me,requires_password_change:pending,can_change_password:me.role!=='hod'&&passwordSession(user,claims.data.claims),requires_semester:me.role==='student'&&enrollment?.semester===null,academic_year:enrollment?.academic_year});
+   const profile={...me,requires_password_change:pending,can_change_password:me.role!=='hod'&&passwordSession(user,claims.data.claims),requires_semester:me.role==='student'&&enrollment?.semester===null,academic_year:enrollment?.academic_year};
+   // Reuse the authenticated client instead of repeating authentication for each list.
+   const scope=req.nextUrl.searchParams.get('workspace');
+   if(!profile.requires_password_change&&!profile.requires_semester&&(scope==='full'||(scope==='1'&&me.role!=='hod'))){
+    const roster=db.from('students').select('*,profile:profiles!students_user_id_fkey(id,name,email),mentor:profiles!students_mentor_id_fkey(name),secondary_mentor:profiles!students_secondary_mentor_id_fkey(name)').order('semester');
+    const achievements=db.from('achievements').select('*,student:students(roll,mentor_id,profile:profiles!students_user_id_fkey(name))').order('updated_at',{ascending:false});
+    if(me.role==='student'){roster.eq('user_id',me.id);achievements.eq('student_id',me.id)}
+    const facultyQuery=db.from('profiles').select('id,name,email,role').eq('role','faculty');
+    if(me.role==='faculty')facultyQuery.eq('id',me.id);
+    const [students,items,faculty]=await Promise.all([roster,achievements,me.role==='student'?Promise.resolve({data:[],error:null}):facultyQuery]);
+    return json({...profile,workspace:{students:result(students),items:result(items),faculty:result(faculty)}});
+   }
+   return json(profile);
   }
   if(group==='monthly-leaders'){
    if(me.role!=='student')throw new ApiError(403,'Student access required');
@@ -73,7 +86,7 @@ async function handle(req:NextRequest,ctx:{params:Promise<{path:string[]}>}){
    if(method==='GET'){
     if(role==='faculty'&&me.role==='student')throw new ApiError(403,'Access denied');
     if(role==='faculty')return json(result(await db.from('profiles').select('id,name,email,role').eq('role','faculty')).filter(p=>me.role==='hod'||p.id===me.id));
-    const roster=db.from('students').select('*,profile:profiles!students_user_id_fkey(id,name,email),mentor:profiles!students_mentor_id_fkey(name)').order('semester');
+    const roster=db.from('students').select('*,profile:profiles!students_user_id_fkey(id,name,email),mentor:profiles!students_mentor_id_fkey(name),secondary_mentor:profiles!students_secondary_mentor_id_fkey(name)').order('semester');
     return json(result(await (me.role==='student'?roster.eq('user_id',me.id):roster)));
    }
    if(me.role!=='hod')throw new ApiError(403,'HOD access required');
@@ -91,13 +104,18 @@ async function handle(req:NextRequest,ctx:{params:Promise<{path:string[]}>}){
     try{result(await db.rpc('save_person',{payload:{...b,role},target_id:id}));}
     catch(e){if(old.email!==b.email)await admin().auth.admin.updateUserById(old.auth_id,{email:old.email});throw e}return json({id});
    }
-   const root=admin();const account=await getOrCreateAccount(root,b.email,b.name).catch(e=>{throw new ApiError(e instanceof ProvisionError?e.status:500,e instanceof Error?e.message:'Account provisioning failed')});
+   const password=role==='faculty'?randomFacultyPassword():undefined;
+   const root=admin();const account=await getOrCreateAccount(root,b.email,b.name,password,role==='faculty').catch(e=>{throw new ApiError(e instanceof ProvisionError?e.status:500,e instanceof Error?e.message:'Account provisioning failed')});
    try{
     const linked=result(await db.from('profiles').select('id').eq('auth_id',account.user.id));
     if(linked.length)throw new ApiError(409,'This Google account already has a Skill360 profile. Edit it from the directory.');
+    if(password&&!account.created){
+     const enabled=await root.auth.admin.updateUserById(account.user.id,{password,email_confirm:true,app_metadata:{...account.user.app_metadata,password_enabled:true,must_change_password:true}});
+     if(enabled.error)throw new ApiError(400,'Unable to initialize faculty credentials. Check Auth settings.');
+    }
     const saved=await db.rpc('save_person',{payload:{...b,auth_id:account.user.id,role}});
     if(saved.error){const failure=personDatabaseError(saved.error.code);throw new ApiError(failure.status,failure.detail)}
-    return json({id:saved.data,existing_account:!account.created},201);
+    return json({id:saved.data,existing_account:!account.created,...(password?{temporaryPassword:password,email:b.email}:{})},201);
    }catch(e){if(account.created)await cleanupUnlinkedAccounts(root,[account.user.id]);throw e}
   }
   if(group==='achievements'){
