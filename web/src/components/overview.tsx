@@ -1,3 +1,5 @@
+import VisualSummary from './visual-summary';
+import {reviewTotals,groupTotals} from '@/lib/distribution';
 import HodMonitoring from './hod-monitoring';
 import MonthlyLeaders from './monthly-leaders';
 import {Summit} from './workspace';
@@ -37,6 +39,10 @@ export default function Overview({user,students,entries,facultyCount,submit,navi
   </section>
   <section className="stats metrics" aria-label="Summary">{stats.map(([label,count])=>
    <article className="card" key={label}><p>{label}</p><strong>{count}</strong></article>)}</section>
+  <div className="visual-grid">
+   <VisualSummary title="Achievement reviews" unit="submissions" palette="review" values={reviewTotals(verified.length,pending.length,corrections.length)}/>
+   <VisualSummary title={student?'Submitted work by category':'Review queue by category'} unit="submissions" variant="bars" values={groupTotals(recent,a=>a.category)}/>
+  </div>
   {student&&<MonthlyLeaders/>}
   <div className="overview-grid">
    <section className="card"><div className="toolbar"><h2>{faculty?'Review queue':'Recent achievements'}</h2>
