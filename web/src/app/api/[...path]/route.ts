@@ -39,7 +39,14 @@ async function handle(req:NextRequest,ctx:{params:Promise<{path:string[]}>}){
   const db=await database();
   if(group==='recover')throw new ApiError(403,'Contact the HOD to reset your student or faculty password.');
   const {data:{user}}=await db.auth.getUser();if(!user)throw new ApiError(401,'Please sign in');
-  if(group==='logout'){const {error}=await db.auth.signOut({scope:'local'});if(error)throw new ApiError(503,'Could not sign out. Try again.');return json({ok:true})}
+  if(group==='logout'){
+   const {error}=await db.auth.signOut({scope:'local'});
+   if(error)throw new ApiError(503,'Could not sign out. Try again.');
+   const response=json({ok:true});
+   response.cookies.delete('skill-idle');
+   response.cookies.delete('skill-until');
+   return response;
+  }
   const claims=await db.auth.getClaims();
   const exception=!allowedEmail(user.email)&&(await db.rpc('allowed_google_session')).data===true;
   const pending=!!claims.data&&passwordSession(user,claims.data.claims)&&user.app_metadata?.must_change_password===true;
