@@ -3,6 +3,7 @@ import VisualSummary from './visual-summary';
 import {groupTotals,reviewTotals} from '@/lib/distribution';
 import {useCallback,useEffect,useRef,useState,FormEvent} from 'react';
 import {Brand,Icon,Summit} from './workspace';
+import StudyBoundary from './study-boundary';
 import IdleGuard from './idle-guard';
 import Overview from './overview';
 import FacultyCredentials,{type FacultyCredential} from './faculty-credentials';
@@ -142,7 +143,7 @@ export default function Dashboard(){
  {tab==='Faculty'&&me.role==='hod'&&<SectionMentors faculty={faculty} students={students} onSaved={()=>load()}/>}
  {tab==='Faculty'&&me.role==='hod'&&<StudentImport kind="faculty" onImported={()=>load()}/>}
  {tab==='Assessments'&&<Assessments role={me.role} students={students}/>}
- {tab==='Self-study'&&<SelfStudy role={me.role} students={students}/>} 
+ {tab==='Self-study'&&<StudyBoundary><SelfStudy role={me.role} students={students}/></StudyBoundary>} 
  {tab==='Coding contests'&&<CodingContests role={me.role}/>}
  {tab==='Analytics & reports'&&<Analytics faculty={faculty} studentId={me.role==='student'?me.id:undefined}/>} </>}
  </main></div></IdleGuard>
