@@ -1,3 +1,4 @@
+import { renewIdle } from '@/lib/idle-server';
 import {NextRequest,NextResponse} from 'next/server';
 import {database} from '@/lib/supabase';
 import {allowedEmail,allowedGoogleSession} from '@/lib/access';
@@ -21,6 +22,6 @@ export async function GET(req:NextRequest){
   if(profile.error||!profile.data||!['hod','faculty','student'].includes(profile.data.role)){
    await db.auth.signOut();return redirect('/?auth_error=not_provisioned');
   }
-  return redirect('/');
+  return renewIdle(redirect('/'));
  }catch{return redirect('/?auth_error=google_failed')}
 }

@@ -1,3 +1,4 @@
+import { renewIdle } from '@/lib/idle-server';
 import {NextRequest,NextResponse} from 'next/server';
 import {database} from '@/lib/supabase';
 import {z} from '@/lib/zod';
@@ -11,6 +12,6 @@ export async function POST(req:NextRequest){
   if(signed.error)return json({detail:signed.error.status===429?'Too many attempts. Try again later.':'Email or password is incorrect, or password sign-in is unavailable.'},signed.error.status===429?429:401);
   const gate=await db.rpc('can_authenticate_session');
   if(gate.error||gate.data!==true){await db.auth.signOut();return json({detail:'This account is not approved for password sign-in.'},403)}
-  return json({ok:true});
+  return renewIdle(json({ok:true}));
  }catch(e){return json({detail:e instanceof z.ZodError?'Enter a valid email and password.':'Unable to sign in. Check Supabase configuration.'},e instanceof z.ZodError?422:503)}
 }

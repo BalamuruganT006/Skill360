@@ -1,3 +1,4 @@
+import HodMonitoring from './hod-monitoring';
 import MonthlyLeaders from './monthly-leaders';
 import {Summit} from './workspace';
 
@@ -13,6 +14,7 @@ type Props={
 };
 
 export default function Overview({user,students,entries,facultyCount,submit,navigate,inspect}:Props){
+ if(user.role==='hod')return <HodMonitoring name={user.name} navigate={navigate}/>;
  const student=user.role==='student', faculty=user.role==='faculty';
  const pending=entries.filter(a=>a.status==='pending');
  const verified=entries.filter(a=>a.status==='approved');

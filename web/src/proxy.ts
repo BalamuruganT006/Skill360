@@ -1,5 +1,11 @@
+import { idleCookie, validDeadline } from '@/lib/idle-server';
 import {NextRequest,NextResponse} from 'next/server';
 export function proxy(req:NextRequest){
+ const path=req.nextUrl.pathname.replace(/\/+$/, '');
+ if(path.startsWith('/api/') && !['/api/login','/api/logout','/api/recover'].includes(path)
+    && !validDeadline(req.cookies.get(idleCookie)?.value)){
+   return NextResponse.json({detail:'Please sign in'},{status:401,headers:{'Cache-Control':'private, no-store'}});
+ }
  const nonce=Buffer.from(crypto.randomUUID()).toString('base64'),production=process.env.NODE_ENV==='production';
  let supabase='';try{supabase=new URL(process.env.NEXT_PUBLIC_SUPABASE_URL||'').origin}catch{}
  const script=production?`'self' 'nonce-${nonce}' 'strict-dynamic'`:`'self' 'unsafe-inline' 'unsafe-eval'`;
