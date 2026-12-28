@@ -1,6 +1,10 @@
 import {z} from './zod';
 export const platforms=['LeetCode','HackerRank','CodeChef','GitHub','Other'] as const;
-export function indiaDate(date=new Date()){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(date)}
+// India has a fixed UTC offset. Locale date order can vary across browsers.
+export function indiaDate(date=new Date()){
+ const local=new Date(date.getTime()+330*60_000);
+ return Number.isFinite(local.getTime())?local.toISOString().slice(0,10):'';
+}
 export const githubUsername=z.string().trim().min(1).max(39).regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i).refine(v=>!v.includes('--'),'Invalid GitHub username');
 export const accountSchema=z.object({platform:z.enum(platforms),username:z.string().trim().min(1).max(50).regex(/^[a-z0-9_.-]+$/i)}).refine(v=>v.platform!=='GitHub'||githubUsername.safeParse(v.username).success,'Invalid GitHub username');
 export const activitySchema=z.object({platform:z.enum(platforms),activity_date:z.iso.date().refine(d=>d<=indiaDate(),'Future dates are not allowed'),minutes:z.number().int().min(0).max(1440),problems:z.number().int().min(0).max(1000),topic:z.string().trim().min(2).max(150),note:z.string().trim().max(1000).default('')}).refine(v=>v.minutes>0||v.problems>0,'Enter minutes or problems completed');

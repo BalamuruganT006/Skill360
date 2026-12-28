@@ -24,6 +24,23 @@ async function handle(req:NextRequest,ctx:{params:Promise<{path?:string[]}>}){
   const claims=await db.auth.getClaims(),exception=!allowedEmail(user.email)&&(await db.rpc('allowed_google_session')).data===true;
   if(claims.error||!claims.data||!allowedAppSession(user,claims.data.claims,exception))throw new Failure(403,'Approved account required');
   const me=checked(await db.from('profiles').select('id,role').eq('auth_id',user.id).single());
+  if(method==='GET'&&group==='comparison'&&!key){
+   if(me.role!=='faculty'&&me.role!=='hod')throw new Failure(403,'Staff access required');
+   // Use the signed-in client and restrict both mentor slots before returning totals.
+   const [directory,stats]=await Promise.all([
+    all<{user_id:number}>((a,b)=>{
+     const query=db.from('students').select('user_id');
+     if(me.role==='faculty')query.or(`mentor_id.eq.${Number(me.id)},secondary_mentor_id.eq.${Number(me.id)}`);
+     return query.order('user_id').range(a,b);
+    }),
+    all<{student_id:number;practice_minutes_30d:number;problems_30d:number}>((a,b)=>
+     db.from('student_analytics').select('student_id,practice_minutes_30d,problems_30d').order('student_id').range(a,b))
+   ]);
+   const allowed=new Set(directory.map(s=>s.user_id));
+   return json(stats.filter(r=>allowed.has(r.student_id)).map(r=>({
+    student_id:r.student_id,minutes:Number(r.practice_minutes_30d)||0,problems:Number(r.problems_30d)||0
+   })));
+  }
   if(method==='GET'){
    const sid=z.coerce.number().int().positive().parse(req.nextUrl.searchParams.get('student_id')||(me.role==='student'?me.id:undefined));
    const student=await db.from('students').select('user_id').eq('user_id',sid).single();if(student.error)throw new Failure(404,'Student not found in your scope');
